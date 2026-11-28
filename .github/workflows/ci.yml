@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The repo is public: CI needs no secrets and only reads the code.
+permissions:
+  contents: read
+
+# A newer push makes the older run on the same branch or PR pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # setup-dotnet's own cache needs packages.lock.json, which the repo doesn't have.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - run: dotnet restore CarrierHub.slnx
+
+      # AGENTS.md: a change is done only with 0 warnings, so CI enforces it.
+      - run: dotnet build CarrierHub.slnx --no-restore -c Release -warnaserror
+
+      # Whole solution, so a new test project can't be forgotten. The Evals project is a console app
+      # (not a test project), so dotnet test skips it and never calls Azure OpenAI.
+      # The Tracking tests use Testcontainers with the runner's Docker.
+      - run: dotnet test CarrierHub.slnx --no-build -c Release --logger trx --results-directory TestResults
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: TestResults/**/*.trx
+          if-no-files-found: warn
