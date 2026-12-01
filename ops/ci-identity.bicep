@@ -11,8 +11,8 @@ param searchName string = 'docchat-search-burak'
 @description('The Content Safety resource for --shield. Same name as PublishAsExisting("carrierhub-contentsafety") in AppHost.cs.')
 param contentSafetyName string = 'carrierhub-contentsafety'
 
-@description('The GitHub repository, as owner/name, allowed to sign in.')
-param githubRepository string = 'brk2art/CarrierHub'
+@description('The repository as GitHub puts it in the OIDC subject: owner@ownerId/name@repoId. The IDs never get reused, so a deleted or renamed repo can\'t be recreated by someone else and inherit this trust.')
+param githubRepository string = 'brk2art@5882949/CarrierHub@1428833454'
 
 @description('The GitHub environment the workflow job must run in. Its protection rules decide who can spend model tokens.')
 param githubEnvironment string = 'evals'

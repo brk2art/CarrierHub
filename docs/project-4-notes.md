@@ -301,6 +301,8 @@ Working notes. The README and the post are written from these at the end.
 - The runner exits 1 below --min, but --min defaults to 0: without it, an all-fail run is green.
 - Workflow inputs go into the script through env vars ($MIN_PASS), never ${{ inputs.x }} inside run:
   pasted-in text can inject commands; an env var is only data.
+- First eval run in CI: red in 59 s, but the summary showed a 93% report. It was a November report committed in
+  eval-results/, not this run. A report must prove it came from this run (date, cases), or it's not evidence.
 
 ## Open items
 - [ ] Build the chat page (OpsAssistant.Web) into wwwroot before the OpsAssistant image is built;

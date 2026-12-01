@@ -89,6 +89,7 @@ jobs:
           MIN_PASS: ${{ github.event_name == 'workflow_dispatch' && inputs.min || '0.8' }}
           JUDGE: ${{ github.event_name == 'workflow_dispatch' && inputs.judge }}
         run: |
+          rm -rf eval-results  # the repo holds older reports; only this run's may reach the summary
           args=(--provider AzureOpenAI --label ci --repeat 1 --min "$MIN_PASS")
           if [ "$JUDGE" = "true" ]; then args+=(--judge); fi
           dotnet run --project tests/CarrierHub.OpsAssistant.Evals -c Release --no-build -- "${args[@]}"
