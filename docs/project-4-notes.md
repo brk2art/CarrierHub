@@ -280,6 +280,17 @@ Working notes. The README and the post are written from these at the end.
 - A wrong token in the chat page: 0.3 s, no model spans (the endpoint filter, confirmed in Azure).
 - Small: /v1/me is called twice per question (the filter and the assistant). The filter could pass its result on.
 
+## Week 5: CI/CD with a coding agent
+### Rules file and CI (Claude Code)
+- AGENTS.md at the root (CLAUDE.md imports it with @AGENTS.md, so Copilot and Claude Code share one rules file).
+  Checked the agent understood it before letting it change anything: 3 questions, 3 correct answers.
+- First task, written in 4 parts (goal, constraints, done when, don't): a CI workflow. The agent read the repo
+  before planning (found Evals is a console app, the web page isn't needed for the build).
+- Reviewed its plan like a PR, and changed 3 things: setup-dotnet's cache needs packages.lock.json (would have
+  failed) → actions/cache; the whole solution instead of an explicit list (a forgotten test project would silently
+  never run); timeout-minutes: 20.
+- CI on GitHub Actions: green on the first run, 1 min 29 s (restore, build with -warnaserror, 62 tests including Testcontainers Postgres).
+
 ## Open items
 - [ ] Build the chat page (OpsAssistant.Web) into wwwroot before the OpsAssistant image is built;
       wwwroot is gitignored.
@@ -305,3 +316,6 @@ Working notes. The README and the post are written from these at the end.
 | Estimated cost per 3-hour session | ~$0.30 |
 | azd up (first deploy) | 15 min 36 s |
 | azd down --purge | 25 min 50 s |
+| Real cost, November (Cost analysis) | $4.46 total: CarrierHub infrastructure $0.05 for 3 deployments, AI tokens $4.41 |
+| Biggest cost driver | model tokens from eval and judge runs (before 11 Nov), not the cloud resources |
+| CI run (build + 62 tests) | 1 min 29 s |
