@@ -22,8 +22,12 @@ internal static class EvalRunner
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
 
-        // The same settings shape as the service: user secrets first, then the command line.
-        var config = new ConfigurationBuilder().AddUserSecrets(typeof(EvalRunner).Assembly, optional: true).Build();
+        // The same settings shape as the service: user secrets first, then environment variables (CI has no user
+        // secrets: it sets Assistant__AzureOpenAI__Endpoint and friends), then the command line.
+        var config = new ConfigurationBuilder()
+            .AddUserSecrets(typeof(EvalRunner).Assembly, optional: true)
+            .AddEnvironmentVariables()
+            .Build();
         var options = config.GetSection("Assistant").Get<AssistantOptions>() ?? new AssistantOptions();
         options.Provider = Arg("--provider") ?? "Ollama";
         if (Arg("--model") is { } model)

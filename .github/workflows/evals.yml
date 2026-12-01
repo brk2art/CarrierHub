@@ -1,0 +1,113 @@
+name: Evals
+
+# The evals call Azure OpenAI and cost real money, so they run only on demand, or on a PR that changes what
+# they measure: the assistant, its tools, the eval suite itself, or this workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      min:
+        description: Pass rate (0 to 1) below which the run fails
+        type: string
+        default: "0.8"
+      judge:
+        description: Also grade each answer with a second model (about 80 extra model calls)
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - src/CarrierHub.OpsAssistant/**
+      - src/CarrierHub.AssistantTools/**
+      - tests/CarrierHub.OpsAssistant.Evals/**
+      - .github/workflows/evals.yml
+
+# id-token: write lets the job ask GitHub for an OIDC token, which Azure trades for an access token through the
+# federated credential on id-carrierhub-ci (ops/ci-identity.bicep). No client secret exists anywhere.
+permissions:
+  contents: read
+  id-token: write
+
+# A newer push makes the older run pointless, and a cancelled run stops spending tokens.
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    # A fork's pull request gets no OIDC token, so its login would fail anyway: skip it instead of showing red.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The federated credential trusts only this environment, and the environment's protection rules decide who
+    # may start a run that spends money.
+    environment: evals
+
+    env:
+      # Only the Azure CLI login below: DefaultAzureCredential then skips the credentials that can't work on a
+      # runner instead of trying each one in turn.
+      AZURE_TOKEN_CREDENTIALS: AzureCliCredential
+      # Endpoints are not secrets, but they are specific to my subscription, so they're variables, not repo values.
+      Assistant__AzureOpenAI__Endpoint: ${{ vars.OPENAI_ENDPOINT }}
+      Assistant__Search__Endpoint: ${{ vars.SEARCH_ENDPOINT }}
+      Assistant__ContentSafety__Endpoint: ${{ vars.CONTENT_SAFETY_ENDPOINT }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # setup-dotnet's own cache needs packages.lock.json, which the repo doesn't have.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # Build before signing in: GitHub's OIDC token lives only minutes, so the login should sit right before the run.
+      - name: Build evals
+        run: dotnet build tests/CarrierHub.OpsAssistant.Evals -c Release
+
+      # IDs only: none of them grants anything without the OIDC token from this repo and environment.
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # The federated login can't renew itself once GitHub's token expires, so fetch both tokens now: the Azure CLI
+      # caches them for about an hour and DefaultAzureCredential reads that cache. --output none keeps them out of the log.
+      - name: Fetch access tokens
+        run: |
+          az account get-access-token --scope https://cognitiveservices.azure.com/.default --output none
+          az account get-access-token --scope https://search.azure.com/.default --output none
+
+      # The runner exits 1 when the pass rate is below --min. Without --min it would always pass, so it is always set.
+      # Inputs go through env, not straight into the script, so a typed value can't become shell code.
+      - name: Run evals
+        env:
+          MIN_PASS: ${{ github.event_name == 'workflow_dispatch' && inputs.min || '0.8' }}
+          JUDGE: ${{ github.event_name == 'workflow_dispatch' && inputs.judge }}
+        run: |
+          args=(--provider AzureOpenAI --label ci --repeat 1 --min "$MIN_PASS")
+          if [ "$JUDGE" = "true" ]; then args+=(--judge); fi
+          dotnet run --project tests/CarrierHub.OpsAssistant.Evals -c Release --no-build -- "${args[@]}"
+
+      # The report is most useful when the run failed: it holds every failing answer in full.
+      - name: Report to job summary
+        if: always()
+        run: |
+          shopt -s nullglob
+          reports=(eval-results/*.md)
+          if [ ${#reports[@]} -eq 0 ]; then
+            echo "No eval report was written: the run failed before scoring." >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "${reports[@]}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: eval-results/
+          if-no-files-found: warn

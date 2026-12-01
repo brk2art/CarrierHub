@@ -291,6 +291,17 @@ Working notes. The README and the post are written from these at the end.
   never run); timeout-minutes: 20.
 - CI on GitHub Actions: green on the first run, 1 min 29 s (restore, build with -warnaserror, 62 tests including Testcontainers Postgres).
 
+### Eval gate in CI (OIDC, no secrets)
+- Asked the agent to investigate before planning (read only). It found: the runner already fails below --min,
+  but its settings come only from user secrets, so CI couldn't configure it.
+- A local "Ollama" eval run still calls Azure for embeddings when the Search and OpenAI endpoints are set.
+  A free run is not always free.
+- The agent spotted a gap I didn't write in the task: any workflow can name the "evals" environment and get
+  the token. So protection lives on the environment: required reviewer = a click before money is spent.
+- The runner exits 1 below --min, but --min defaults to 0: without it, an all-fail run is green.
+- Workflow inputs go into the script through env vars ($MIN_PASS), never ${{ inputs.x }} inside run:
+  pasted-in text can inject commands; an env var is only data.
+
 ## Open items
 - [ ] Build the chat page (OpsAssistant.Web) into wwwroot before the OpsAssistant image is built;
       wwwroot is gitignored.
